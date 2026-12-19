@@ -1,7 +1,7 @@
 import uuid
 
 # vote
-VOTE_URL = "https://www.yuzuchan.moe/vote"
+VOTE_URL = "https://www.yuzuchan.moe/maimaidx/aliases"
 
 # ws
 UUID = uuid.uuid1()
@@ -81,6 +81,17 @@ SYNC_MAP = {
     "fsdp": "FSDp",
     "fdxp": "FSDp",
     "sync": "Sync",
+}
+
+CB_SYNC_MAP: dict[str, tuple[str, ...]] = {
+    "fc": ("fc", "fcp", "ap", "app"),
+    "fc+": ("fcp", "ap", "app"),
+    "ap": ("ap", "app"),
+    "ap+": ("app",),
+    "fs": ("fs", "fsp", "fsd", "fsdp"),
+    "fs+": ("fsp", "fsd", "fsdp"),
+    "fdx": ("fsd", "fsdp"),
+    "fdx+": ("fsdp",),
 }
 
 DIFFS = ["Basic", "Advanced", "Expert", "Master", "Re:Master"]
@@ -174,9 +185,10 @@ DX_VERSION = {
     "双": "maimai でらっくす BUDDiES",
     "宴": "maimai でらっくす BUDDiES PLUS",
     "镜": "maimai でらっくす PRiSM",
+    "鏡": "maimai でらっくす PRiSM",
     "彩": "maimai でらっくす PRiSM PLUS",
-    # "丸": "maimai でらっくす CiRCLE"
-    # "": "maimai でらっくす CiRCLE PLUS"
+    "丸": "maimai でらっくす CiRCLE",
+    "廻": "maimai でらっくす CiRCLE PLUS",
 }
 DX_CN_VERSION = {
     "舞萌DX": ("熊&华", "maimai でらっくす"),
@@ -184,8 +196,9 @@ DX_CN_VERSION = {
     "舞萌DX 2022": ("宙&星", "maimai でらっくす UNiVERSE"),
     "舞萌DX 2023": ("祭&祝", "maimai でらっくす FESTiVAL"),
     "舞萌DX 2024": ("双&宴", "maimai でらっくす BUDDiES"),
-    "舞萌DX 2025": ("镜", "maimai でらっくす PRiSM"),
+    "舞萌DX 2025": ("鏡", "maimai でらっくす PRiSM"),
     "舞萌DX 2026": ("彩", "maimai でらっくす PRiSM PLUS"),
+    "舞萌DX 2027": ("丸&廻", "maimai でらっくす CiRCLE"),
 }
 ALL_VERSION = list(dict.fromkeys(DX_VERSION.values()))
 VERSION_MAP = {
@@ -215,11 +228,12 @@ VERSION_MAP = {
     "双": ([DX_VERSION["双"]], "双&宴"),
     "宴": ([DX_VERSION["双"]], "双&宴"),
     "镜": ([DX_VERSION["镜"]], "镜"),
+    "鏡": ([DX_VERSION["鏡"]], "鏡"),
     "彩": ([DX_VERSION["彩"]], "彩"),
-    # "丸": ([DX_VERSION["丸"]], "丸"),
-    # "": ([DX_VERSION["丸"]], "丸")
+    "丸": ([DX_VERSION["丸"]], "丸&廻"),
+    "廻": ([DX_VERSION["丸"]], "丸&廻"),
 }
-PLATE_CN = {"晓": "暁", "樱": "櫻", "堇": "菫", "辉": "輝", "华": "華"}
+PLATE_CN = {"晓": "暁", "樱": "櫻", "堇": "菫", "辉": "輝", "华": "華", "镜": "鏡"}
 CATEGORY = {
     "流行&动漫": "anime",
     "舞萌": "maimai",

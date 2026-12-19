@@ -163,3 +163,9 @@ cython_debug/
 static/
 arcades.json
 logs/
+
+# 本地上传数据、日志与备份（含敏感凭据，禁止入库）
+data/
+*.bak
+*.bak_*
+*.bak.*

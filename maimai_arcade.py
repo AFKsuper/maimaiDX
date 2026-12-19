@@ -2,6 +2,7 @@ import time
 from re import Match
 
 from nonebot import NoneBot, on_startup
+from nonebot.command import SwitchException
 
 from hoshino import Service, priv
 from hoshino.typing import CQEvent, MessageSegment
@@ -405,20 +406,24 @@ async def _(bot: NoneBot, ev: CQEvent):
     try:
         match: Match[str] = ev["match"]
         gid = ev.group_id
-        if not group_city.get(gid):
-            return
         if not match.group(2).isdigit():
-            return
+            raise SwitchException(ev.message)
         arcadeName = match.group(1).strip()
         if arcadeName.endswith("人数"):
             arcadeName = arcadeName[:-2]
         elif arcadeName.endswith("卡"):
             arcadeName = arcadeName[:-1]
         if not arcadeName:
-            return
+            raise SwitchException(ev.message)
+
+        # 本条消息要交给后续插件（如 timer_billing 的「购买优惠卷 1」）时，
+        # 必须让出处理权，不能静默 return（return 会被视为已处理并吞掉消息）。
+        if not group_city.get(gid):
+            raise SwitchException(ev.message)
         arcade_list = arcade.total.group_subscribe_arcade(group_id=gid)
         if not arcade_list:
-            return
+            raise SwitchException(ev.message)
+
         _arcade = []
         key = arcadeName.lower()
         for _a in arcade_list:
@@ -426,12 +431,15 @@ async def _(bot: NoneBot, ev: CQEvent):
                 _arcade.append(_a)
                 break
         if not _arcade:
-            # 不是排卡上报指令，静默忽略，避免普通消息误触发
-            log.info(f"直写上报「{arcadeName}{match.group(2)}」未匹配本群订阅机厅（群{gid}），已忽略")
-            return
+            # 不是排卡上报指令，让出处理权给其它插件
+            log.info(f"直写上报「{arcadeName}{match.group(2)}」未匹配本群订阅机厅（群{gid}），已让出")
+            raise SwitchException(ev.message)
+
         nickname = ev.sender["nickname"]
         msg = await update_person(_arcade, nickname, "=", int(match.group(2)))
         await bot.send(ev, msg, at_sender=True)
+    except SwitchException:
+        raise
     except Exception:
         pass
 

@@ -8,7 +8,14 @@ from hoshino import priv
 from hoshino.typing import CQEvent, MessageSegment
 
 from ..config import sv
-from ..constants import COMBO_PLUS, LEVEL_LIST, PLATE_CN, RANK_PLUS, SYNC_PLUS
+from ..constants import (
+    CB_SYNC_MAP,
+    COMBO_PLUS,
+    LEVEL_LIST,
+    PLATE_CN,
+    RANK_PLUS,
+    SYNC_PLUS,
+)
 from ..core.handler import (
     draw_level_progress,
     draw_level_score_list,
@@ -16,6 +23,15 @@ from ..core.handler import (
     draw_plate_table,
     draw_rating_table,
     draw_rating_table_text,
+    get_player_result,
+    handle_errors,
+)
+from ..core.image.genre_table import (
+    GENRE_ALIAS_MAP,
+    GENRE_PLAN_MAP,
+    DrawGenreTable,
+    resolve_genre,
+    resolve_genre_plan,
 )
 from ..core.image.tools import image_to_base64
 from ..core.image.update_table import UpdateTable
@@ -25,7 +41,7 @@ from .depend import GetUserAndAuth
 
 RATING_PATTERN = r"^([0-9]+\+?)((s+|ap|fc|fs|fdx)\+?)?\s?完成表$"
 TABLE_PATTERN = (
-    r"^([真超檄橙暁晓桃櫻樱紫菫堇白雪輝辉舞霸熊華华爽煌星宙祭祝双宴镜彩])"
+    r"^([真超檄橙暁晓桃櫻樱紫菫堇白雪輝辉舞霸熊華华爽煌星宙祭祝双宴镜鏡彩丸廻])"
     r"([極极将舞神者]舞?){}表?\s?([0-9]+)?$"
 )
 LEVEL_PATTERN = r"^([0-9]+\+?)\s?((?:a+|b+|c|d|s+|ap|fc|fs|fdx)\+?)\s?([\u4e00-\u9fa5]+)?\s?进度\s?([0-9]+)?$"
@@ -50,6 +66,32 @@ plate_table_pfm = sv.on_rex(PLATE_TABLE_RE)
 plate_progress = sv.on_rex(PLATE_PROGRESS_RE)
 level_progress = sv.on_rex(re.compile(LEVEL_PATTERN, re.IGNORECASE))
 level_score_list = sv.on_rex(LEVEL_LIST_PATTERN)
+GENRE_KEYS_RE = "|".join(sorted((re.escape(k) for k in GENRE_ALIAS_MAP), key=len, reverse=True))
+GENRE_PLANS_RE = "|".join(sorted((re.escape(k) for k in GENRE_PLAN_MAP), key=len, reverse=True))
+GENRE_TABLE_RE = re.compile(rf"^({GENRE_KEYS_RE})\s*({GENRE_PLANS_RE})?\s*完成表$", re.IGNORECASE)
+genre_table_pfm = sv.on_rex(GENRE_TABLE_RE)
+
+
+@handle_errors
+async def _draw_genre_table(user, genre: str, plan: str | None = None) -> MessageSegment:
+    play_result = await get_player_result(user)
+    table = DrawGenreTable(genre, service=user.service, play_result=play_result, plan=plan)
+    return MessageSegment.image(table.draw())
+
+
+@genre_table_pfm
+async def _(bot: NoneBot, ev: CQEvent):
+    # 「宴极完成表」这类既是牌子字又是分类别名的输入，交给牌子完成表处理
+    if PLATE_TABLE_RE.match(ev.message.extract_plain_text().strip()):
+        return
+    user = await GetUserAndAuth(bot, ev)
+    match: Match[str] = ev["match"]
+    genre = resolve_genre(match.group(1))
+    plan = resolve_genre_plan(match.group(2))
+    if not genre:
+        await bot.finish(ev, "无法识别的分类。", at_sender=True)
+    pic = await _draw_genre_table(user, genre, plan)
+    await bot.send(ev, pic, at_sender=True)
 
 
 @update_table
@@ -76,11 +118,11 @@ async def _(bot: NoneBot, ev: CQEvent):
 @rating_table
 async def _(bot: NoneBot, ev: CQEvent):
     match: Match[str] = ev["match"]
-    rating = match.group(1).strip()
-    if rating in LEVEL_LIST[:6]:
+    level = match.group(1).strip()
+    if level in LEVEL_LIST[:6]:
         result = "只支持查询lv7-15的定数表。"
-    elif rating in LEVEL_LIST[6:]:
-        result = draw_rating_table_text(rating)
+    elif level in LEVEL_LIST[6:]:
+        result = draw_rating_table_text(level)
     else:
         result = "无法识别的定数。"
     await bot.send(ev, result, at_sender=True)
@@ -90,20 +132,12 @@ async def _(bot: NoneBot, ev: CQEvent):
 async def _(bot: NoneBot, ev: CQEvent):
     user = await GetUserAndAuth(bot, ev)
     match: Match[str] = ev["match"]
-    ra = match.group(1)
-    plan = match.group(2)
-    if ra in LEVEL_LIST[:6]:
-        await bot.finish(ev, "只支持查询lv7-15的完成表。", at_sender=True)
-    elif ra in LEVEL_LIST[6:]:
-        if plan and plan.lower() not in COMBO_PLUS:
-            await bot.finish(
-                ev,
-                "完成表目前仅支持「fc」「ap」计划，例如「13fc完成表」「13ap完成表」。",
-                at_sender=True,
-            )
-        pic = await draw_rating_table(
-            user, ra, True if plan and plan.lower() in COMBO_PLUS else False
-        )
+    level = match.group(1)
+    plan = (match.group(2) or "").lower()
+    if level in LEVEL_LIST[:6]:
+        await rating_table_pfm.finish("只支持查询lv7-15的完成表。", reply_message=True)
+    elif level in LEVEL_LIST[6:]:
+        pic = await draw_rating_table(user, level, CB_SYNC_MAP.get(plan))
         await bot.send(ev, pic, at_sender=True)
     else:
         await bot.send(ev, "无法识别的表格。", at_sender=True)

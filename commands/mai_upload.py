@@ -46,9 +46,14 @@ from typing import Optional
 import httpx
 from nonebot import NLPSession, NoneBot, on_natural_language
 
-from hoshino.typing import CQEvent
+from hoshino.typing import CQEvent, MessageSegment
 
 from ..config import dfconfig, log, lxnsconfig, maiconfig, sv
+
+try:
+    from . import mai_help_card
+except Exception:  # noqa: BLE001
+    mai_help_card = None
 
 # ============================================================
 # core 导入：失败不崩，运行时按需给安装提示
@@ -137,16 +142,23 @@ if not _core_ok:
 # ============================================================
 # 帮助文本
 # ============================================================
-SV_HELP = """maimaiDX 舞萌成绩上传帮助
-1.mai绑定 <二维码图片或SGWCMAID文本>
-   扫码绑定。请确保 maimai-py 已升级到 1.6.1+，扫完立刻发，别隔几分钟
-2. 上传平台绑定:
-   水鱼：发送 dfbind绑定水鱼
-   落雪：发送 lxbind绑定落雪
-3. mai绑定状态 —— 查看绑定情况
-4. mai上传 —— 拉取机台成绩并上传到已设置平台
-5. 自动上传成绩 —— 开启自动上传成绩至水鱼和落雪
-   自动上传成绩 状态"""
+SV_HELP = """maimaiDX 成绩上传指引（三步）
+
+1. 绑定账号
+   从微信「舞萌」公众号获取账号二维码，把二维码发到群里（或发整段 SGWCMAID 文本）
+   机器人会自动识别并记下你的账号凭据
+   命令：mai绑定   查询：mai绑定状态
+
+2. 绑定上传平台
+   想把成绩同步到水鱼或落雪，先发下面一句完成授权
+   水鱼：dfbind绑定水鱼    落雪：lxbind绑定落雪
+
+3. 上传成绩
+   mai上传 —— 拉取机台成绩并上传
+   自动上传成绩 —— 开启自动上传（有变化才传）
+   自动上传成绩 状态 —— 查看自动上传状态
+
+提示：绑定二维码请扫完立刻发送，间隔太久会失效。"""
 
 # ============================================================
 # 命令注册（前缀 trie 最长匹配，mai绑定状态 优先于 mai绑定）
@@ -1017,7 +1029,14 @@ async def _handle_auto_upload(bot: NoneBot, ev: CQEvent, arg: str = "") -> None:
 
 @auto_upload
 async def auto_upload_cmd(bot: NoneBot, ev: CQEvent):
-    await _handle_auto_upload(bot, ev)
+    # 群内前缀触发器（hoshino/trigger.py PrefixTrigger）已经把「自动上传成绩」从消息里剥掉，
+    # 这里必须把剩下的「状态 / 开 / 关」读出来。否则 arg 恒为空，会永远落到
+    # 「翻转开关」分支——群里发「自动上传成绩 状态」反而把开关翻成关闭。
+    try:
+        arg = ev.message.extract_plain_text().strip()
+    except Exception:  # noqa: BLE001
+        arg = ""
+    await _handle_auto_upload(bot, ev, arg)
 
 
 def _auto_report_ok(results: dict) -> bool:
@@ -1247,7 +1266,23 @@ async def auto_update_tick():
 # ============================================================
 
 async def _handle_help(bot: NoneBot, ev: CQEvent) -> None:
-    await bot.send(ev, SV_HELP, at_sender=True)
+    """发送 mai帮助。
+
+    优先发图片卡片（命令 + 说明两列，手机上一屏能看完）；
+    图片生成或发送失败时退回原来的纯文本，保证功能不丢。
+    """
+    if mai_help_card is not None:
+        try:
+            img = mai_help_card.build_help_card(
+                SV_HELP,
+                footer="以上指令直接在群里发送即可 · 发送「mai帮助」可随时重新调出",
+            )
+            if img:
+                await bot.send(ev, MessageSegment.image(img))
+                return
+        except Exception:  # noqa: BLE001
+            pass
+    await bot.send(ev, SV_HELP)
 
 
 @help_cmd

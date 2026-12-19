@@ -1,14 +1,29 @@
 from typing import overload
 
-from ..clients.divingfish.models import PlayInfoDefault, PlayInfoDev
+from ..clients.divingfish.models import Record
 from ..clients.lxns.models import Score, SongType
 from ..service import mai
 from .models import NotPlayedResult, PlayedResult, Song
 
 
-def df_format_result(
-    v: PlayInfoDefault | PlayInfoDev, level_value: float = 0
-) -> PlayedResult:
+def _infer_fc(achievements: float, fc: str) -> str:
+    """
+    按成绩兜底推断连击标记。
+
+    水鱼的 OAuth `/player/plate` 接口不返回 `fc` / `fs` 字段，
+    但 100% 以上必然是 FC、100.5% 以上必然是 AP，
+    否则「极」「神」这类依赖 `fc` 的计划会全部判空。
+    """
+    if fc:
+        return fc
+    if achievements >= 100.5:
+        return "ap"
+    if achievements >= 100.0:
+        return "fc"
+    return fc
+
+
+def df_format_result(v: Record, level_value: float = 0) -> PlayedResult:
     ds = v.ds if level_value == 0 else level_value
     return PlayedResult(
         song_id=v.song_id,
@@ -19,7 +34,7 @@ def df_format_result(
         type=v.type,
         rating=v.ra,
         achievements=v.achievements,
-        fc=v.fc,
+        fc=_infer_fc(v.achievements, v.fc),
         fs=v.fs,
         rate=v.rate,
         dx_score=v.dxScore,
@@ -27,13 +42,13 @@ def df_format_result(
 
 
 @overload
-def df_to_playresult(data: list[Score]) -> list[PlayedResult]: ...
+def df_to_playresult(data: list[Record]) -> list[PlayedResult]: ...
 @overload
 def df_to_playresult(
-    data: list[Score], *, song: Song | None = None
+    data: list[Record], *, song: Song | None = None
 ) -> list[PlayedResult | NotPlayedResult]: ...
 def df_to_playresult(
-    data: list[PlayInfoDefault] | list[PlayInfoDev], *, song: Song | None = None
+    data: list[Record], *, song: Song | None = None
 ) -> list[PlayedResult | NotPlayedResult]:
     if song:
         r = [
@@ -71,7 +86,7 @@ def lxns_format_result(v: Score) -> PlayedResult:
         type=v.type,
         rating=int(v.dx_rating),
         achievements=v.achievements,
-        fc=v.fc,
+        fc=_infer_fc(v.achievements, v.fc.value if v.fc else ""),
         fs=v.fs,
         rate=v.rate,
         dx_score=v.dx_score,
